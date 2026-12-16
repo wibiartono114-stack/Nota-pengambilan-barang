@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Nota Pengambilan Barang</title>
+  <!-- SheetJS untuk Ekspor Langsung ke File Excel (.xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- html2canvas untuk Simpan Nota sebagai Gambar (Siap Kirim WA/Sosmed) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --primary: #1f4e78;
+      --primary-light: #2b6cb0;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --border: #cbd5e1;
+      --success: #16a34a;
+      --wa: #25d366;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 20px; }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
+    h2 { margin-top: 0; font-size: 18px; color: var(--primary); border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-light); }
+
+    /* Status Koneksi Google Sheets */
+    .gsheet-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+    .gsheet-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin-top: 6px; color: #166534; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #16a34a; }
+    
+    /* Tabel Input Barang */
+    table.items-input { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    table.items-input th, table.items-input td { border: 1px solid var(--border); padding: 6px; text-align: left; }
+    table.items-input th { background: #f1f5f9; }
+    
+    .btn { padding: 9px 14px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-wa { background: var(--wa); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-danger { background: #ef4444; color: #fff; padding: 4px 8px; font-size: 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+
+    /* Area Preview Nota (Akan Dicetak / Dijadikan Gambar) */
+    #nota-preview { background: #fff; border: 1px solid #94a3b8; padding: 24px; border-radius: 4px; color: #000; }
+    .nota-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
+    .nota-title { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
+    .nota-meta { font-size: 12px; line-height: 1.5; margin-bottom: 14px; }
+    .nota-meta table { width: 100%; }
+    .nota-meta td { padding: 2px 0; vertical-align: top; }
+    .nota-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 18px; }
+    .nota-table th, .nota-table td { border: 1px solid #000; padding: 6px 8px; }
+    .nota-table th { background: #e2e8f0; text-align: center; }
+    .nota-ttd { display: grid; grid-template-columns: 1fr 1fr 1fr; text-align: center; font-size: 12px; margin-top: 25px; }
+    .ttd-space { height: 55px; }
+
+    /* Riwayat Database */
+    .history-section { max-width: 1120px; margin: 20px auto 0; }
+    .history-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+    .history-table th, .history-table td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+    .history-table th { background: var(--primary); color: #fff; }
+    .badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-local { background: #fef9c3; color: #854d0e; }
+
+    /* Mode Cetak */
+    @media print {
+      body * { visibility: hidden; }
+      #nota-preview, #nota-preview * { visibility: visible; }
+      #nota-preview { position: absolute; left: 0; top: 0; width: 100%; border: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- KOLOM KIRI: FORM INPUT -->
+  <div class="card">
+    <h2>Input Nota Pengambilan Barang</h2>
+
+    <!-- STATUS KONEKSI GOOGLE SPREADSHEET (TERTANAM PERMANEN) -->
+    <div class="gsheet-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <label style="margin:0; color:#1e3a8a;">🔗 Koneksi Google Spreadsheet (Aktif Permanen)</label>
+        <a href="https://docs.google.com/spreadsheets/d/1kVrobpXKm_0OeqQsxUjVW7YDalfUCiHut0U589lB_Ko/edit" target="_blank" style="font-size:12px; color:#2563eb; text-decoration:none; font-weight:600;">Buka Spreadsheet ↗</a>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="webhookUrl" value="https://script.google.com/macros/s/AKfycbwu9T4vreTqC3qfvBegXvIXqfWiLEoKVp33yIxRlGKLz2AjiWHFnavJj94L6gMkGHZb_A/exec" readonly style="background:#f8fafc; color:#475569; font-size:12px;" />
+        <button type="button" class="btn btn-outline" onclick="testKoneksi()">Tes Koneksi</button>
+      </div>
+      <div class="gsheet-status" id="gsheetStatus">
+        <span class="dot"></span> Terhubung permanen ke Google Spreadsheet
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label>No. Nota (Otomatis)</label>
+        <input type="text" id="noNota" readonly />
+      </div>
+      <div class="form-group">
+        <label>Tanggal & Waktu</label>
+        <input type="datetime-local" id="tglWaktu" onchange="updatePreview()" />
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label>Nama Pengambil *</label>
+        <input type="text" id="namaPengambil" placeholder="Contoh: Budi Santoso" oninput="updatePreview()" />
+      </div>
+      <div class="form-group">
+        <label>Departemen / Divisi *</label>
+        <input type="text" id="departemen" placeholder="Contoh: Digital Intelligence" oninput="updatePreview()" />
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label>Diserahkan Oleh (Admin/Gudang)</label>
+        <input type="text" id="adminGudang" value="Admin Gudang" oninput="updatePreview()" />
+      </div>
+      <div class="form-group">
+        <label>Keterangan</label>
+        <input type="text" id="keperluan" placeholder="Contoh: Operasional Kantor" oninput="updatePreview()" />
+      </div>
+    </div>
+
+    <label>Daftar Barang yang Diambil</label>
+    <table class="items-input" id="itemsTable">
+      <thead>
+        <tr>
+          <th style="width:36%">Nama Barang</th>
+          <th style="width:26%">Spesifikasi/Kode</th>
+          <th style="width:14%">Qty</th>
+          <th style="width:16%">Satuan</th>
+          <th style="width:8%"></th>
+        </tr>
+      </thead>
+      <tbody id="itemsBody"></tbody>
+    </table>
+    <button type="button" class="btn btn-outline" style="margin-top:8px;" onclick="addItemRow()">+ Tambah Baris Barang</button>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="btnSimpan" onclick="simpanTransaksi()">💾 Simpan & Kirim ke Google Sheets</button>
+      <button type="button" class="btn btn-success" onclick="exportExcel()">📊 Download Excel (.xlsx)</button>
+    </div>
+  </div>
+
+  <!-- KOLOM KANAN: PREVIEW & EXPORT NOTA -->
+  <div class="card">
+    <h2>Preview & Bagikan Nota</h2>
+    <div id="nota-preview">
+      <div class="nota-header">
+        <div>
+          <div class="nota-title">NOTA PENGAMBILAN BARANG</div>
+          <div style="font-size:12px;">Bukti Serah Terima Material / Logistik</div>
+        </div>
+        <div style="text-align:right; font-size:12px;">
+          <strong id="prevNoNota">NPB-000</strong><br/>
+          <span id="prevTanggal">-</span>
+        </div>
+      </div>
+
+      <div class="nota-meta">
+        <table>
+          <tr>
+            <td style="width:130px;"><strong>Nama Pengambil</strong></td>
+            <td>: <span id="prevNama">-</span></td>
+            <td style="width:100px;"><strong>Departemen</strong></td>
+            <td>: <span id="prevDept">-</span></td>
+          </tr>
+          <tr>
+            <td><strong>Keterangan</strong></td>
+            <td colspan="3">: <span id="prevKeperluan">-</span></td>
+          </tr>
+        </table>
+      </div>
+
+      <table class="nota-table">
+        <thead>
+          <tr>
+            <th style="width:8%">No</th>
+            <th style="width:42%">Nama Barang</th>
+            <th style="width:26%">Spesifikasi</th>
+            <th style="width:12%">Jumlah</th>
+            <th style="width:12%">Satuan</th>
+          </tr>
+        </thead>
+        <tbody id="prevItemsBody"></tbody>
+      </table>
+
+      <div class="nota-ttd">
+        <div>
+          Yang Mengambil,
+          <div class="ttd-space"></div>
+          (<span id="prevTtdPengambil">.....................</span>)
+        </div>
+        <div>
+          Mengetahui,
+          <div class="ttd-space"></div>
+          (.....................)
+        </div>
+        <div>
+          Diserahkan Oleh,
+          <div class="ttd-space"></div>
+          (<span id="prevTtdAdmin">Admin Gudang</span>)
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Cetak Nota (Print)</button>
+      <button type="button" class="btn btn-outline" onclick="downloadNotaImage()">🖼️ Simpan Gambar (PNG)</button>
+      <button type="button" class="btn btn-wa" onclick="kirimWhatsApp()">💬 Kirim Teks ke WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- RIWAYAT DATABASE LOKAL -->
+<div class="card history-section">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <h2 style="border:none; margin:0; padding:0;">Riwayat Data Pengambilan Barang</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-outline" onclick="tarikDataDariSheets()">🔄 Sinkronkan dari Google Sheets</button>
+      <button type="button" class="btn btn-success" onclick="exportExcel()">📊 Export Semua ke Excel (.xlsx)</button>
+      <button type="button" class="btn btn-danger" onclick="hapusSemuaData()">Hapus Riwayat Lokal</button>
+    </div>
+  </div>
+  <div style="overflow-x:auto;">
+    <table class="history-table">
+      <thead>
+        <tr>
+          <th>No. Nota</th>
+          <th>Tanggal</th>
+          <th>Pengambil</th>
+          <th>Departemen</th>
+          <th>Nama Barang</th>
+          <th>Spesifikasi</th>
+          <th>Qty</th>
+          <th>Satuan</th>
+          <th>Keterangan</th>
+          <th>Sync</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwu9T4vreTqC3qfvBegXvIXqfWiLEoKVp33yIxRlGKLz2AjiWHFnavJj94L6gMkGHZb_A/exec";
+  let database = JSON.parse(localStorage.getItem('db_pengambilan_barang') || '[]');
+
+  async function testKoneksi() {
+    try {
+      const res = await fetch(WEBHOOK_URL);
+      const data = await res.json();
+      if (data.status === 'connected') {
+        alert('✅ Koneksi Berhasil! Google Spreadsheet siap menerima & menyinkronkan data.');
+      } else {
+        alert('URL merespons, namun pastikan kode doGet & doPost sudah terpasang di Apps Script.');
+      }
+    } catch (err) {
+      alert('⚠️ Tidak dapat terhubung. Pastikan saat Deploy Web App, "Who has access" dipilih "Anyone" dan perangkat terhubung ke internet.');
+    }
+  }
+
+  function generateNoNota() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const count = String(database.length + 1).padStart(3, '0');
+    return `NPB-${y}${m}${d}-${count}`;
+  }
+
+  function setNowDateTime() {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('tglWaktu').value = now.toISOString().slice(0, 16);
+  }
+
+  function addItemRow(nama = '', spek = '', qty = 1, satuan = 'Pcs') {
+    const tbody = document.getElementById('itemsBody');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="text" class="in-nama" value="${nama}" placeholder="Nama barang" oninput="updatePreview()"></td>
+      <td><input type="text" class="in-spek" value="${spek}" placeholder="Tipe/Ukuran" oninput="updatePreview()"></td>
+      <td><input type="number" class="in-qty" value="${qty}" min="1" oninput="updatePreview()"></td>
+      <td><input type="text" class="in-satuan" value="${satuan}" placeholder="Pcs/Unit" oninput="updatePreview()"></td>
+      <td style="text-align:center;"><button type="button" class="btn btn-danger" onclick="this.closest('tr').remove(); updatePreview();">X</button></td>
+    `;
+    tbody.appendChild(tr);
+    updatePreview();
+  }
+
+  function getFormItems() {
+    const rows = document.querySelectorAll('#itemsBody tr');
+    const items = [];
+    rows.forEach(row => {
+      const nama = row.querySelector('.in-nama').value.trim();
+      const spek = row.querySelector('.in-spek').value.trim();
+      const qty = row.querySelector('.in-qty').value;
+      const satuan = row.querySelector('.in-satuan').value.trim();
+      if (nama) items.push({ nama, spek, qty, satuan });
+    });
+    return items;
+  }
+
+  function updatePreview() {
+    const noNota = document.getElementById('noNota').value;
+    const tglRaw = document.getElementById('tglWaktu').value;
+    const nama = document.getElementById('namaPengambil').value || '-';
+    const dept = document.getElementById('departemen').value || '-';
+    const keperluan = document.getElementById('keperluan').value || '-';
+    const admin = document.getElementById('adminGudang').value || 'Admin Gudang';
+
+    document.getElementById('prevNoNota').innerText = noNota;
+    document.getElementById('prevTanggal').innerText = tglRaw ? tglRaw.replace('T', ' ') : '-';
+    document.getElementById('prevNama').innerText = nama;
+    document.getElementById('prevDept').innerText = dept;
+    document.getElementById('prevKeperluan').innerText = keperluan;
+    document.getElementById('prevTtdPengambil').innerText = nama !== '-' ? nama : '.....................';
+    document.getElementById('prevTtdAdmin').innerText = admin;
+
+    const items = getFormItems();
+    const prevBody = document.getElementById('prevItemsBody');
+    prevBody.innerHTML = '';
+    if (items.length === 0) {
+      prevBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">Belum ada barang diinput</td></tr>';
+    } else {
+      items.forEach((it, idx) => {
+        prevBody.innerHTML += `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td>${it.nama}</td>
+            <td>${it.spek || '-'}</td>
+            <td style="text-align:center;">${it.qty}</td>
+            <td style="text-align:center;">${it.satuan}</td>
+          </tr>
+        `;
+      });
+    }
+  }
+
+  async function simpanTransaksi() {
+    const nama = document.getElementById('namaPengambil').value.trim();
+    const dept = document.getElementById('departemen').value.trim();
+    const items = getFormItems();
+
+    if (!nama || !dept || items.length === 0) {
+      alert('Harap isi Nama Pengambil, Departemen, dan minimal 1 Barang!');
+      return;
+    }
+
+    const btnSimpan = document.getElementById('btnSimpan');
+    btnSimpan.disabled = true;
+    btnSimpan.innerText = '⏳ Mengirim ke Google Sheets...';
+
+    const noNota = document.getElementById('noNota').value;
+    const tglFull = document.getElementById('tglWaktu').value.replace('T', ' ');
+    const [tanggal, waktu] = tglFull.split(' ');
+    const keperluan = document.getElementById('keperluan').value.trim();
+    const admin = document.getElementById('adminGudang').value.trim();
+
+    let syncedStatus = false;
+
+    const newRecords = items.map(it => ({
+      "No. Nota": noNota,
+      "Tanggal": tanggal || '',
+      "Waktu": waktu || '',
+      "Nama Pengambil": nama,
+      "Departemen / Divisi": dept,
+      "Nama Barang": it.nama,
+      "Spesifikasi / Kode": it.spek,
+      "Jumlah": Number(it.qty),
+      "Satuan": it.satuan,
+      "Keperluan": keperluan,
+      "Status": "Selesai",
+      "Diserahkan Oleh": admin
+    }));
+
+    try {
+      await fetch(WEBHOOK_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(newRecords)
+      });
+      syncedStatus = true;
+    } catch (e) {
+      console.error('Gagal kirim ke Google Sheets:', e);
+    }
+
+    const localRecords = newRecords.map(rec => ({ ...rec, _synced: syncedStatus }));
+    database.push(...localRecords);
+    localStorage.setItem('db_pengambilan_barang', JSON.stringify(database));
+    renderHistory();
+
+    btnSimpan.disabled = false;
+    btnSimpan.innerText = '💾 Simpan & Kirim ke Google Sheets';
+
+    if (syncedStatus) {
+      alert('✅ Data tersimpan di lokal & langsung terkirim ke Google Sheets!');
+    } else {
+      alert('⚠️ Tersimpan di HP/lokal, namun gagal mengirim ke Google Sheets. Periksa koneksi internet Anda.');
+    }
+
+    document.getElementById('noNota').value = generateNoNota();
+    updatePreview();
+  }
+
+  async function tarikDataDariSheets() {
+    try {
+      const res = await fetch(WEBHOOK_URL);
+      const result = await res.json();
+      if (result.status === 'connected' && Array.isArray(result.rows)) {
+        database = result.rows.map(r => ({ ...r, _synced: true }));
+        localStorage.setItem('db_pengambilan_barang', JSON.stringify(database));
+        renderHistory();
+        document.getElementById('noNota').value = generateNoNota();
+        updatePreview();
+        alert(`✅ Berhasil menyinkronkan ${database.length} baris data dari Google Spreadsheet!`);
+      }
+    } catch (e) {
+      alert('Gagal menarik data dari Google Sheets. Pastikan kode doGet() sudah terpasang di Apps Script.');
+    }
+  }
+
+  function renderHistory() {
+    const tbody = document.getElementById('historyBody');
+    tbody.innerHTML = '';
+    database.slice().reverse().forEach(row => {
+      const syncBadge = row._synced
+        ? '<span class="badge badge-ok">Google Sheets</span>'
+        : '<span class="badge badge-local">Lokal</span>';
+      tbody.innerHTML += `
+        <tr>
+          <td>${row["No. Nota"]}</td>
+          <td>${row["Tanggal"]} ${row["Waktu"]}</td>
+          <td>${row["Nama Pengambil"]}</td>
+          <td>${row["Departemen / Divisi"]}</td>
+          <td>${row["Nama Barang"]}</td>
+          <td>${row["Spesifikasi / Kode"]}</td>
+          <td>${row["Jumlah"]}</td>
+          <td>${row["Satuan"]}</td>
+          <td>${row["Keperluan"] || ''}</td>
+          <td>${syncBadge}</td>
+        </tr>
+      `;
+    });
+  }
+
+  function exportExcel() {
+    if (database.length === 0) {
+      alert('Belum ada data transaksi tersimpan untuk diexport ke Excel.');
+      return;
+    }
+    const cleanData = database.map(({ _synced, ...rest }) => rest);
+    const ws = XLSX.utils.json_to_sheet(cleanData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Database_Pengambilan");
+    XLSX.writeFile(wb, `Laporan_Pengambilan_Barang_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }
+
+  function downloadNotaImage() {
+    const notaEl = document.getElementById('nota-preview');
+    const noNota = document.getElementById('noNota').value;
+    html2canvas(notaEl, { scale: 2 }).then(canvas => {
+      const link = document.createElement('a');
+      link.download = `${noNota}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+  }
+
+  function kirimWhatsApp() {
+    const noNota = document.getElementById('noNota').value;
+    const tgl = document.getElementById('tglWaktu').value.replace('T', ' ');
+    const nama = document.getElementById('namaPengambil').value || '-';
+    const dept = document.getElementById('departemen').value || '-';
+    const keperluan = document.getElementById('keperluan').value || '-';
+    const items = getFormItems();
+
+    let listBarang = items.map((it, i) => `${i+1}. ${it.nama} (${it.spek || '-'}) - *${it.qty} ${it.satuan}*`).join('\n');
+    if (!listBarang) listBarang = '- Belum ada barang -';
+
+    const pesan = `*NOTA PENGAMBILAN BARANG*\n` +
+                  `No. Nota: *${noNota}*\n` +
+                  `Tanggal: ${tgl}\n` +
+                  `Pengambil: *${nama}* (${dept})\n` +
+                  `Keterangan: ${keperluan}\n\n` +
+                  `*Daftar Barang:*\n${listBarang}\n\n` +
+                  `_Bukti pengambilan barang resmi._`;
+
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(pesan)}`;
+    window.open(waUrl, '_blank');
+  }
+
+  function hapusSemuaData() {
+    if (confirm('Yakin ingin menghapus seluruh riwayat data di browser/HP ini? (Data di Google Sheets tidak ikut terhapus)')) {
+      database = [];
+      localStorage.removeItem('db_pengambilan_barang');
+      renderHistory();
+      document.getElementById('noNota').value = generateNoNota();
+      updatePreview();
+    }
+  }
+
+  // Inisialisasi awal
+  document.getElementById('noNota').value = generateNoNota();
+  setNowDateTime();
+  addItemRow();
+  renderHistory();
+</script>
+</body>
+</html>
