@@ -33,8 +33,10 @@
 
     /* Status Koneksi Google Sheets */
     .gsheet-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
-    .gsheet-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin-top: 6px; color: #166534; }
+    .gsheet-status { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; font-weight: 600; margin-top: 8px; color: #166534; }
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #16a34a; }
+    .dot.syncing { background: #f59e0b; }
+    .dot.offline { background: #dc2626; }
     
     /* Tabel Input Barang */
     table.items-input { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
@@ -88,18 +90,19 @@
   <div class="card">
     <h2>Input Nota Pengambilan Barang</h2>
 
-    <!-- STATUS KONEKSI GOOGLE SPREADSHEET (TERTANAM PERMANEN) -->
+    <!-- STATUS KONEKSI & AUTO-SYNC GOOGLE SPREADSHEET -->
     <div class="gsheet-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <label style="margin:0; color:#1e3a8a;">🔗 Koneksi Google Spreadsheet (Aktif Permanen)</label>
+        <label style="margin:0; color:#1e3a8a;">🔗 Koneksi Google Spreadsheet (Auto-Sync Aktif)</label>
         <a href="https://docs.google.com/spreadsheets/d/1kVrobpXKm_0OeqQsxUjVW7YDalfUCiHut0U589lB_Ko/edit" target="_blank" style="font-size:12px; color:#2563eb; text-decoration:none; font-weight:600;">Buka Spreadsheet ↗</a>
       </div>
       <div style="display:flex; gap:6px;">
         <input type="text" id="webhookUrl" value="https://script.google.com/macros/s/AKfycbwu9T4vreTqC3qfvBegXvIXqfWiLEoKVp33yIxRlGKLz2AjiWHFnavJj94L6gMkGHZb_A/exec" readonly style="background:#f8fafc; color:#475569; font-size:12px;" />
         <button type="button" class="btn btn-outline" onclick="testKoneksi()">Tes Koneksi</button>
       </div>
-      <div class="gsheet-status" id="gsheetStatus">
-        <span class="dot"></span> Terhubung permanen ke Google Spreadsheet
+      <div class="gsheet-status">
+        <span id="gsheetStatusText"><span class="dot" id="statusDot"></span> Menyiapkan sinkronisasi otomatis...</span>
+        <span id="lastSyncTime" style="color:#475569; font-weight:500;"></span>
       </div>
     </div>
 
@@ -227,12 +230,12 @@
   </div>
 </div>
 
-<!-- RIWAYAT DATABASE LOKAL -->
+<!-- RIWAYAT DATABASE -->
 <div class="card history-section">
   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-    <h2 style="border:none; margin:0; padding:0;">Riwayat Data Pengambilan Barang</h2>
+    <h2 style="border:none; margin:0; padding:0;">Riwayat Data Pengambilan Barang (Auto-Sync)</h2>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-outline" onclick="tarikDataDariSheets()">🔄 Sinkronkan dari Google Sheets</button>
+      <button type="button" class="btn btn-outline" onclick="tarikDataDariSheets(false)">🔄 Sinkronkan Sekarang</button>
       <button type="button" class="btn btn-success" onclick="exportExcel()">📊 Export Semua ke Excel (.xlsx)</button>
       <button type="button" class="btn btn-danger" onclick="hapusSemuaData()">Hapus Riwayat Lokal</button>
     </div>
@@ -261,17 +264,30 @@
 <script>
   const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwu9T4vreTqC3qfvBegXvIXqfWiLEoKVp33yIxRlGKLz2AjiWHFnavJj94L6gMkGHZb_A/exec";
   let database = JSON.parse(localStorage.getItem('db_pengambilan_barang') || '[]');
+  let isSyncing = false;
+
+  function setStatusUI(state, text) {
+    const statusEl = document.getElementById('gsheetStatusText');
+    let dotClass = 'dot';
+    if (state === 'syncing') dotClass = 'dot syncing';
+    if (state === 'offline') dotClass = 'dot offline';
+    statusEl.innerHTML = `<span class="${dotClass}"></span> ${text}`;
+  }
 
   async function testKoneksi() {
+    setStatusUI('syncing', 'Menguji koneksi ke Google Spreadsheet...');
     try {
       const res = await fetch(WEBHOOK_URL);
       const data = await res.json();
       if (data.status === 'connected') {
-        alert('✅ Koneksi Berhasil! Google Spreadsheet siap menerima & menyinkronkan data.');
+        setStatusUI('ok', 'Auto-Sync Aktif (Tiap 30 detik)');
+        alert('✅ Koneksi Berhasil! Google Spreadsheet siap menerima & menyinkronkan data otomatis.');
       } else {
+        setStatusUI('offline', 'Periksa deployment Apps Script');
         alert('URL merespons, namun pastikan kode doGet & doPost sudah terpasang di Apps Script.');
       }
     } catch (err) {
+      setStatusUI('offline', 'Mode Offline (Menunggu koneksi internet)');
       alert('⚠️ Tidak dapat terhubung. Pastikan saat Deploy Web App, "Who has access" dipilih "Anyone" dan perangkat terhubung ke internet.');
     }
   }
@@ -281,7 +297,9 @@
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
     const d = String(now.getDate()).padStart(2, '0');
-    const count = String(database.length + 1).padStart(3, '0');
+    const uniqueNotas = new Set(database.map(r => r["No. Nota"]).filter(Boolean));
+    const nextNum = Math.max(database.length + 1, uniqueNotas.size + 1);
+    const count = String(nextNum).padStart(3, '0');
     return `NPB-${y}${m}${d}-${count}`;
   }
 
@@ -367,6 +385,7 @@
     const btnSimpan = document.getElementById('btnSimpan');
     btnSimpan.disabled = true;
     btnSimpan.innerText = '⏳ Mengirim ke Google Sheets...';
+    setStatusUI('syncing', 'Mengirim data nota ke Google Spreadsheet...');
 
     const noNota = document.getElementById('noNota').value;
     const tglFull = document.getElementById('tglWaktu').value.replace('T', ' ');
@@ -412,8 +431,10 @@
     btnSimpan.innerText = '💾 Simpan & Kirim ke Google Sheets';
 
     if (syncedStatus) {
-      alert('✅ Data tersimpan di lokal & langsung terkirim ke Google Sheets!');
+      alert('✅ Data tersimpan & langsung terkirim ke Google Sheets!');
+      setTimeout(() => tarikDataDariSheets(true), 1500);
     } else {
+      setStatusUI('offline', 'Tersimpan lokal (Gagal terhubung internet)');
       alert('⚠️ Tersimpan di HP/lokal, namun gagal mengirim ke Google Sheets. Periksa koneksi internet Anda.');
     }
 
@@ -421,9 +442,13 @@
     updatePreview();
   }
 
-  async function tarikDataDariSheets() {
+  async function tarikDataDariSheets(silent = true) {
+    if (isSyncing) return;
+    isSyncing = true;
+    setStatusUI('syncing', 'Menyinkronkan data...');
+
     try {
-      const res = await fetch(WEBHOOK_URL);
+      const res = await fetch(WEBHOOK_URL + '?t=' + Date.now());
       const result = await res.json();
       if (result.status === 'connected' && Array.isArray(result.rows)) {
         database = result.rows.map(r => ({ ...r, _synced: true }));
@@ -431,10 +456,22 @@
         renderHistory();
         document.getElementById('noNota').value = generateNoNota();
         updatePreview();
-        alert(`✅ Berhasil menyinkronkan ${database.length} baris data dari Google Spreadsheet!`);
+
+        const jamSekarang = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('lastSyncTime').innerText = `Terakhir sync: ${jamSekarang}`;
+        setStatusUI('ok', 'Auto-Sync Aktif (Tiap 30 detik)');
+
+        if (!silent) {
+          alert(`✅ Berhasil menyinkronkan ${database.length} baris data dari Google Spreadsheet!`);
+        }
       }
     } catch (e) {
-      alert('Gagal menarik data dari Google Sheets. Pastikan kode doGet() sudah terpasang di Apps Script.');
+      setStatusUI('offline', 'Offline — Menampilkan data terakhir di perangkat');
+      if (!silent) {
+        alert('Gagal menarik data dari Google Sheets. Pastikan perangkat terhubung ke internet.');
+      }
+    } finally {
+      isSyncing = false;
     }
   }
 
@@ -523,6 +560,11 @@
   setNowDateTime();
   addItemRow();
   renderHistory();
+
+  // Jalankan Auto-Sync saat halaman dibuka, setiap 30 detik, dan saat internet kembali online
+  tarikDataDariSheets(true);
+  setInterval(() => tarikDataDariSheets(true), 30000);
+  window.addEventListener('online', () => tarikDataDariSheets(true));
 </script>
 </body>
 </html>
