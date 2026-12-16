@@ -280,7 +280,7 @@
       const res = await fetch(WEBHOOK_URL);
       const data = await res.json();
       if (data.status === 'connected') {
-        setStatusUI('ok', 'Auto-Sync Aktif (Tiap 30 detik)');
+        setStatusUI('ok', 'Auto-Sync Aktif (Tiap 5 detik)');
         alert('✅ Koneksi Berhasil! Google Spreadsheet siap menerima & menyinkronkan data otomatis.');
       } else {
         setStatusUI('offline', 'Periksa deployment Apps Script');
@@ -459,7 +459,7 @@
 
         const jamSekarang = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         document.getElementById('lastSyncTime').innerText = `Terakhir sync: ${jamSekarang}`;
-        setStatusUI('ok', 'Auto-Sync Aktif (Tiap 30 detik)');
+        setStatusUI('ok', 'Auto-Sync Aktif (Tiap 5 detik)');
 
         if (!silent) {
           alert(`✅ Berhasil menyinkronkan ${database.length} baris data dari Google Spreadsheet!`);
@@ -563,7 +563,7 @@
 
   // Jalankan Auto-Sync saat halaman dibuka, setiap 30 detik, dan saat internet kembali online
   tarikDataDariSheets(true);
-  setInterval(() => tarikDataDariSheets(true), 30000);
+  setInterval(() => tarikDataDariSheets(true), 5000);
   window.addEventListener('online', () => tarikDataDariSheets(true));
 </script>
 </body>
